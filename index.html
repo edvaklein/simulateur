@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulateur de rentabilité – Inqom</title>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Favicon & PWA -->
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#667eea" />
+
+  <!-- Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script defer src="app.js"></script>
+
+  <style>
+    :root {
+      --bg-light: #f4f6fa;
+      --text-light: #2c3e50;
+      --bg-dark: #1e1e1e;
+      --text-dark: #f0f0f0;
+      --card-light: #fff;
+      --card-dark: #2c2c2c;
+      --primary: #667eea;
+      --primary-dark: #764ba2;
+      --success: #27ae60;
+      --warn: #f39c12;
+      --danger: #e74c3c;
+      --muted: #e6e8ef;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Poppins', 'Segoe UI', sans-serif;
+      background-color: var(--bg-light);
+      color: var(--text-light);
+      padding: 20px;
+      min-height: 100vh;
+      transition: background-color 0.3s ease, color 0.3s ease;
+      overflow-x: hidden;
+    }
+    body.dark-mode { background-color: var(--bg-dark); color: var(--text-dark); }
+
+    h1 {
+      text-align: center; margin-bottom: 30px; font-size: 2rem;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    .theme-toggle { display: flex; justify-content: center; margin-bottom: 20px; }
+    .switch { position: relative; display: inline-block; width: 70px; height: 34px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #ccc; border-radius: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 16px; }
+    .slider .icon { opacity: 0.3; }
+    input:checked + .slider { background-color: var(--primary); }
+    input:checked + .slider .moon { opacity: 1; }
+    input:not(:checked) + .slider .sun { opacity: 1; }
+
+    #paramForm {
+      max-width: 780px; margin: 0 auto 20px; padding: 26px 30px;
+      border-radius: 12px; background-color: var(--card-light);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+    body.dark-mode #paramForm { background-color: var(--card-dark); }
+    label { display: block; margin-top: 16px; font-weight: 600; margin-bottom: 8px; }
+    input[type="text"], input[type="number"] { width: 100%; padding: 12px 15px; border: 2px solid #ddd; border-radius: 8px; font-size: 1rem; }
+
+    .btn-primary {
+      width: 100%; margin-top: 20px; padding: 14px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white; border: none; border-radius: 10px; cursor: pointer; font-weight: 700; transition: transform 0.2s, box-shadow 0.2s;
+      box-shadow: 0 6px 16px rgba(102,126,234,0.25);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102,126,234,0.35); }
+
+    /* Indicators row */
+    .indicators {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+      margin: 18px auto; max-width: 1200px;
+      border: 1px solid rgba(0,0,0,0.08); border-radius: 14px; overflow: hidden;
+    }
+    body.dark-mode .indicators { border-color: rgba(255,255,255,0.08); }
+    .indicator { min-width: 160px; text-align: center; padding: 20px 16px; background: var(--card-light); border-right: 1px solid rgba(0,0,0,0.06); }
+    .indicator:last-child { border-right: none; }
+    body.dark-mode .indicator { background: var(--card-dark); border-right-color: rgba(255,255,255,0.08); }
+    .indicator strong { display: block; font-size: 0.9rem; margin-bottom: 8px; opacity: 0.9; }
+    .indicator .kpi-value { font-size: 1.5rem; font-weight: 800; color: var(--primary); }
+
+    .value-pulse { animation: kpiPulse 1s ease; }
+    @keyframes kpiPulse { 0% { box-shadow: 0 0 0 0 rgba(102,126,234,0.0); background: transparent; }
+      20% { box-shadow: 0 0 0 8px rgba(102,126,234,0.10); background: rgba(102,126,234,0.05); }
+      100% { box-shadow: 0 0 0 0 rgba(102,126,234,0.0); background: transparent; } }
+
+    .progress { margin-top: 10px; height: 8px; width: 100%; background: var(--muted); border-radius: 999px; overflow: hidden; }
+    body.dark-mode .progress { background: rgba(255,255,255,0.08); }
+    .progress > .bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), var(--primary-dark)); transition: width 600ms ease; }
+
+    /* Ratios grid */
+    .ratios { max-width: 1200px; margin: 16px auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .ratio-card { background: var(--card-light); border-radius: 10px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    body.dark-mode .ratio-card { background: var(--card-dark); box-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+    .ratio-title { font-size: 0.9rem; opacity: 0.8; margin-bottom: 6px; }
+    .ratio-value { font-size: 1.2rem; font-weight: 700; }
+    .ratio-good { color: var(--success); } .ratio-mid { color: var(--warn); } .ratio-bad { color: var(--danger); }
+
+    /* Analysis box */
+    .analysis-box { max-width: 1200px; margin: 18px auto; padding: 16px 18px; border-radius: 10px; }
+    .analysis-good { background: rgba(39,174,96,0.08); border: 1px solid rgba(39,174,96,0.25); }
+    .analysis-mid { background: rgba(243,156,18,0.08); border: 1px solid rgba(243,156,18,0.25); }
+    .analysis-bad { background: rgba(231,76,60,0.08); border: 1px solid rgba(231,76,60,0.25); }
+
+    /* Charts */
+    .chart-wrapper { max-width: 1200px; margin: 18px auto; padding: 18px; background: var(--card-light); border-radius: 12px; }
+    body.dark-mode .chart-wrapper { background: var(--card-dark); }
+    .chart-container { height: 420px; }
+
+    /* Growth selector */
+    .growth-controls { max-width: 1200px; margin: 6px auto 0; display: flex; gap: 16px; align-items: center; }
+    .growth-controls .badge { background: rgba(0,0,0,0.06); padding: 6px 10px; border-radius: 999px; font-size: 0.9rem; }
+    body.dark-mode .growth-controls .badge { background: rgba(255,255,255,0.1); }
+    .growth-options { display: flex; gap: 10px; }
+    .growth-options label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; cursor: pointer; background: rgba(0,0,0,0.06); }
+    .growth-options input { accent-color: var(--primary); }
+    body.dark-mode .growth-options label { background: rgba(255,255,255,0.1); }
+
+    .btn-export {
+      display: block; margin: 22px auto 10px; padding: 14px 22px; border: none; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: #fff; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(102,126,234,0.25); transition: transform .2s, box-shadow .2s;
+    }
+    .btn-export:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102,126,234,0.35); }
+
+    /* Toast */
+    .toast {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      background: rgba(102,126,234,0.95); color: #fff; padding: 10px 16px; border-radius: 999px; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .3s ease;
+      z-index: 10000;
+    }
+    .toast.show { opacity: 1; }
+
+    .inqom-logo { position: fixed; bottom: 20px; right: 20px; width: 90px; opacity: 0.85; pointer-events: none; }
+
+    /* Splash */
+    #splash { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #fff; z-index: 9999;
+      background: linear-gradient(270deg, #667eea, #764ba2, #1abc9c, #667eea); background-size: 600% 600%;
+      animation: gradientShift 6s ease infinite, fadeOut 1s ease forwards; animation-delay: 0s, 3s; }
+    @keyframes gradientShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+    #splash img { width: 120px; margin-bottom: 15px; filter: drop-shadow(0 0 10px rgba(0,0,0,0.3)); animation: float 2.8s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    #splash h2 { font-weight: 600; letter-spacing: 0.5px; font-size: 1.3rem; text-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+    #splash p { margin-top: 6px; font-size: 0.9rem; opacity: 0.9; }
+    @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
+
+    /* === SOVEREIGNTY BLOCK === */
+    .sovereignty-box {
+      max-width: 900px;
+      margin: 40px auto;
+      background: var(--card-light);
+      border-radius: 12px;
+      padding: 22px 25px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+      transition: background-color 0.3s;
+      text-align: center;
+    }
+    body.dark-mode .sovereignty-box {
+      background: var(--card-dark);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }
+    .sovereignty-bar {
+      width: 100%;
+      height: 16px;
+      background: #e0e0e0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 16px;
+    }
+    .sovereignty-bar .fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #e74c3c, #f39c12, #27ae60);
+      transition: width 1s ease;
+      border-radius: 999px;
+    }
+
+    .sovereignty-criteria table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px auto 15px;
+      font-size: 0.9rem;
+    }
+    .sovereignty-criteria th {
+      background: var(--primary);
+      color: white;
+      padding: 8px;
+      font-weight: 600;
+    }
+    .sovereignty-criteria td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #ddd;
+    }
+    body.dark-mode .sovereignty-criteria td {
+      border-bottom: 1px solid #444;
+    }
+    .sovereignty-comment {
+      font-size: 0.95rem;
+      opacity: 0.85;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 1024px) { .indicators { grid-template-columns: repeat(2, 1fr); } .ratios { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .indicators { grid-template-columns: 1fr; } }
+  </style>
+</head>
+
+<body>
+  <div id="splash">
+    <img src="./logo.png" alt="Inqom Logo">
+    <h2>Inqom Gestion</h2>
+    <p>Powered by Visma</p>
+  </div>
+
+  <div class="theme-toggle">
+    <label class="switch">
+      <input type="checkbox" id="darkToggle" />
+      <span class="slider"><span class="icon sun">🌞</span><span class="icon moon">🌙</span></span>
+    </label>
+  </div>
+
+  <h1>Simulateur de rentabilité – Inqom Gestion</h1>
+
+  <div id="paramForm">
+    <label for="cabinetName">Nom du cabinet ou de la structure</label>
+    <input type="text" id="cabinetName" placeholder="Ex : Cabinet SOFIDEM">
+
+    <label for="cost">Coût mensuel du logiciel de production  (€)</label>
+    <input type="number" id="cost" min="0" step="0.01" value="350">
+
+    <label for="revenue">Prix moyen de revente au client (€/mois)</label>
+    <input type="number" id="revenue" min="0" step="0.01" value="25">
+
+    <label for="clients">Nombre de clients équipés</label>
+    <input type="number" id="clients" min="1" step="1" value="50">
+
+    <label for="totalClients">Nombre total de clients du cabinet</label>
+    <input type="number" id="totalClients" min="1" step="1" placeholder="Ex : 1200">
+
+    <button class="btn-primary" id="btnCalculate">Calculer la rentabilité</button>
+  </div>
+
+  <!-- Indicators -->
+  <div class="indicators" id="indicators">
+    <div class="indicator"><strong>💰 Coût annuel logiciel Inqom Expert</strong><div id="valCost" class="kpi-value">--</div></div>
+    <div class="indicator"><strong>📈 Marge totale sur revente Inqom Gestion par an</strong><div id="valMargin" class="kpi-value">--</div></div>
+    <div class="indicator"><strong>⚖️ Seuil de rentabilité</strong><div id="valBreakEven" class="kpi-value">--</div></div>
+    <div class="indicator" id="extraRevenueBox" style="display:none;"><strong>💹 CA Supplémentaire généré</strong><div id="valExtraRevenue" class="kpi-value">--</div></div>
+    <div class="indicator" id="percentBox" style="display:none;">
+      <strong>📊 Seuil de rentabilité (% du parc équipé)</strong>
+      <div id="valPercent" class="kpi-value">--</div>
+      <div class="progress"><div id="percentBar" class="bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- 🧭 Indice de souveraineté économique -->
+  <div id="sovereigntySection" class="sovereignty-box">
+    <strong>🧭 Indice de souveraineté économique : <span id="sovereigntyValue">-- %</span></strong>
+    <div class="sovereignty-bar">
+      <div id="sovereigntyFill" class="fill"></div>
+    </div>
+
+    <div class="sovereignty-criteria">
+      <table>
+        <thead>
+          <tr>
+            <th>Critère</th>
+            <th>Description</th>
+            <th>Score /25</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>🏗️ Structure de distribution</td><td>Vente directe (vs via plateforme partenaire)</td><td id="scoreDistribution">--</td></tr>
+          <tr><td>🔒 Propriété de la donnée</td><td>Contrôle de l’accès et réversibilité des données</td><td id="scoreData">--</td></tr>
+          <tr><td>💬 Relation client</td><td>Détention de la relation contractuelle</td><td id="scoreRelation">--</td></tr>
+          <tr><td>💰 Captation de la valeur</td><td>Part du prix final revenant au cabinet</td><td id="scoreValue">--</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p id="sovereigntyComment" class="sovereignty-comment">
+
+
+      Votre modèle repose sur une distribution directe et un contrôle fort de la donnée, garantissant la pérennité de vos marges.
+    </p>
+  </div>
+
+  <!-- Ratios clés -->
+  <div class="ratios">
+    <div class="ratio-card"><div class="ratio-title">Marge moyenne par client</div><div id="ratioMarginPct" class="ratio-value">--</div></div>
+    <div class="ratio-card"><div class="ratio-title">ROI annuel</div><div id="ratioROI" class="ratio-value">--</div></div>
+    <div class="ratio-card"><div class="ratio-title">Temps d’amortissement</div><div id="ratioAmort" class="ratio-value">--</div></div>
+  </div>
+
+  <!-- Analyse stratégique dynamique -->
+  <div id="analysisBox" class="analysis-box analysis-mid">
+    <strong>Analyse stratégique</strong>
+    <div id="analysisText" style="margin-top:6px;"></div>
+  </div>
+
+  <!-- Growth selector -->
+  <div class="growth-controls">
+    <span class="badge">Projection 12 mois</span>
+    <div class="growth-options">
+      <label><input type="radio" name="growth" value="5" checked> +5 clients/mois</label>
+      <label><input type="radio" name="growth" value="10"> +10 clients/mois</label>
+      <label><input type="radio" name="growth" value="20"> +20 clients/mois</label>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="chart-wrapper" id="mainChartWrapper" style="display:none;">
+  <div class="chart-container"><canvas id="mainChart"></canvas></div>
+</div>
+
+<div class="chart-wrapper" id="projectionChartWrapper" style="display:none;">
+  <div class="chart-container"><canvas id="projectionChart"></canvas></div>
+</div>
+
+
+  <!-- Export button -->
+  <button id="btnExportPDF" class="btn-export">📄 Exporter l’analyse en PDF</button>
+  <div id="toast" class="toast">✅ Analyse exportée en PDF avec succès !</div>
+
+  <img src="./logo.png" class="inqom-logo" alt="Inqom Logo">
+</body>
+</html>
